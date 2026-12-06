@@ -10,8 +10,8 @@
 
 String processCommand(String cmd);
 
-#define TFT_MISO 8
-#define TFT_MOSI 46
+#define TFT_MISO -1
+#define TFT_MOSI 17
 #define TFT_SCLK 18
 #define TFT_CS   11
 #define TFT_DC   10
@@ -21,8 +21,11 @@ String processCommand(String cmd);
 // Arduino_HWSPI (not Arduino_ESP32SPI) so the display shares the global
 // SPI instance with the CC1101 radio (see cc1101API.cpp) instead of each
 // owning its own hardware SPI peripheral on the same SCK/MOSI/MISO pins.
-Arduino_DataBus *bus = new Arduino_HWSPI(TFT_DC, TFT_CS, TFT_SCLK, TFT_MOSI, TFT_MISO);
-Arduino_GFX *gfx = new Arduino_ST7789(bus, TFT_RST, 0 /* rotation */, true /* IPS */, 240, 240);
+Arduino_DataBus *bus = new Arduino_HWSPI(
+    TFT_DC, TFT_CS, TFT_SCLK, TFT_MOSI, TFT_MISO, &SPI
+);
+
+Arduino_GFX *gfx = new Arduino_ILI9341(bus, TFT_RST, 3 /* rotation */, false /* IPS */);
 
 DigitalRainAnimation<Arduino_GFX> matrix_effect = DigitalRainAnimation<Arduino_GFX>();
 
@@ -546,8 +549,8 @@ void setup(){
   PCF8574begin();
   beginCompass();
   //autoCalibrateCompass(); 
-    
-  gfx->begin();
+  
+  gfx->begin(10000000);
   gfx->setTextColor(RGB565_GREEN);
   gfx->fillScreen(RGB565_BLACK);
   Serial.println("[chk] gfx init");
@@ -708,6 +711,7 @@ void loop(){
       newInput = 0; 
       terminal = terminal + input; 
       command = command + input; 
+      gfx->setCursor(0, cursorY + 11);
       gfx->fillScreen(RGB565_BLACK); 
       gfx->print(terminal);
 
@@ -719,6 +723,7 @@ void loop(){
       newInput = 0;
       terminal = terminal + "\n" + processCommand(command) + "\n" + directory + " ";
       command = "";
+      gfx->setCursor(0, cursorY + 11);
       gfx->fillScreen(RGB565_BLACK); 
       gfx->print(terminal);
 
@@ -732,12 +737,16 @@ void loop(){
       if (command.length() > 0) {
         command.remove(command.length() - 1);
       }
+      gfx->setCursor(0, cursorY + 11);
+      gfx->fillScreen(RGB565_BLACK); 
+      gfx->print(terminal);
     }
 
       
     int encoderDelta = getEncoder();
     if(encoderDelta != 0){
       cursorY += encoderDelta * 13;
+      gfx->setCursor(0, cursorY + 11);
       gfx->fillScreen(RGB565_BLACK);
       gfx->print(terminal);
     }
