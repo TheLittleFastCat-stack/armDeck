@@ -6,11 +6,13 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SH1106.h>
 #include "Wire.h"
+#include <Preferences.h>
 
 
 String processCommand(String cmd);
+String readPath(String selectedFile);
 
-#define TFT_MISO -1
+#define TFT_MISO 8   
 #define TFT_MOSI 17
 #define TFT_SCLK 18
 #define TFT_CS   11
@@ -56,10 +58,11 @@ int quickPage = 1;
 #include "API/wifiAPI.h"
 #include "API/gpsAPI.h"
 #include "API/batteryAPI.h"
-#include "utils.h"
+#include "utilities.h"
 #include "API/rtcAPI.h"
 #include "API/lightAPI.h"
 #include "API/compassAPI.h"
+#include "meshcore_app/meshcore_app.h"
 
 String text = "";
 
@@ -152,6 +155,208 @@ String beginRemoteTerminal(){
   pServer->getAdvertising()->start();
 
   return "";
+}
+
+//meshcore veci
+int newMessageMesh = 0;
+String meshAudio = "0";
+
+String pingStatus = "";
+
+int newmsg = 0;
+int newadv = 0;
+
+void on_mesh_message(const char* sender_name, const char* text, uint32_t timestamp) {
+
+  Serial.println("New message: ");
+  Serial.println(sender_name);
+  Serial.println(text);
+
+  if (!LittleFS.exists("/data")) {
+    LittleFS.mkdir("/data");
+  }
+  String result = writeFile("/data/meshMsg.txt", String(sender_name)  + " " + String(timestamp) + "\n" + String(text) + "\n");
+  Serial.printf("[mesh] message save: %s\n", result.c_str());
+
+  startAudio(meshAudio, "400");
+
+  newmsg ++;
+}
+
+void on_mesh_advert(const char* sender_name, bool is_new) {
+  if(is_new){
+    String result = writeFile("/data/meshAdv.txt", String(sender_name) + "\n");
+    Serial.printf("[mesh] advert save: %s\n", result.c_str());
+    meshcore_handle_command("advert");
+
+    Serial.println("New advert: ");
+    Serial.println(sender_name);
+  }
+
+  startAudio(meshAudio, "200");
+
+  newadv ++;
+}
+
+void onChannelMessageRecv(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t timestamp, const char *text) {
+  const char* group_name = meshcore_group_name(channel);
+  if (group_name[0] == 0) {
+    group_name = "unknown";
+  }
+
+  if (!LittleFS.exists("/data")) {
+    LittleFS.mkdir("/data");
+  }
+  String result = writeFile("/data/meshGrp.txt", String(group_name) + " " + String(timestamp) + "\n" + String(text) + "\n");
+  Serial.printf("[mesh] group '%s' save: %s\n", group_name, result.c_str());
+
+  startAudio(meshAudio, "400");
+}
+
+void on_mesh_ping_response(const char* name, uint32_t round_trip_ms){
+  pingStatus = "Ping success: " + (String)name + " Delay: " + (String)round_trip_ms;
+
+}
+
+void on_mesh_ping_timeout(const char* name){
+  pingStatus = "Ping failed!";
+}
+
+String getPingResult(){
+  String retur = pingStatus;
+  pingStatus = "No new ping request";
+  return retur;
+}
+
+String meshReadMsg(String name){
+  newmsg = 0;
+
+  name.trim();
+
+  String chat = "";
+
+  String data = readPath("/data/meshMsg.txt");
+  if(name == "all"){
+    return data;
+  }
+
+  std::vector<String> tokens = splitString(data, '\n');
+  for (size_t i = 0; i + 1 < tokens.size(); i += 2) {
+    tokens[i].trim();
+    if(tokens[i] == name){
+      chat += tokens[i + 1];
+    }
+  }
+  return chat;
+
+  return "Invalid name";
+}
+
+String meshReadAdv(){
+  newadv = 0;
+
+  return readPath("/data/meshAdv.txt");
+}
+
+String meshReadGrp(String group){
+  group.trim();
+
+  String reply = "";
+  String data = readPath("/data/meshGrp.txt");
+  if (group == "all") {
+    return data;
+  }
+  else if(group == "reply"){
+    std::vector<String> tokens = splitString(data, '\n');
+    for (size_t i = 0; i + 1 < tokens.size(); i += 2) {
+      tokens[i + 1].trim();
+      if(tokens[i + 1].indexOf("@" + (String)meshcore_node_name()) > 0){
+        reply += tokens[i] + tokens[i + 1];
+      }
+    }
+    return reply;
+  }
+
+  std::vector<String> tokens = splitString(data, '\n');
+  String result;
+  for (size_t i = 0; i + 1 < tokens.size(); i += 2) {
+    tokens[i].trim();
+    if (tokens[i] == group) {
+      result += tokens[i] + "\n" + tokens[i + 1] + "\n";
+    }
+  }
+  return result.length() ? result : "Invalid group";
+}
+
+
+String setupString = "brightness 255\ntextsize 1\nmeshAudio 200\ndefaultSSID ssid\ndefaultPASS pass";
+
+//int brightness = 255;
+int textsize = 1;
+String updateSSID = "";
+String updatePASS = "";
+
+void processSetup(){
+
+  if(!LittleFS.exists("/data")){
+    LittleFS.mkdir("/data");
+  }
+
+  if(LittleFS.exists("/data") == 1){
+    // These are files, not directories. LittleFS creates them on first write.
+    
+    if(LittleFS.exists("/User_Setup.txt") == 0){
+      writeFile("/User_Setup.txt", setupString);
+    }
+  }
+  else{
+    LittleFS.mkdir("/data");
+
+    writeFile("/User_Setup.txt", setupString);
+  }
+
+
+  String splitSetup[100] = {};
+
+  std::vector<String> tokens = splitString(readPath("User_Setup.txt"), '\n');
+  for (size_t i = 0; i < tokens.size(); i++) {
+    Serial.print(i);
+    Serial.print(": ");
+    Serial.println(tokens[i]);
+
+    //splitSetup[i] = tokens[i];
+    std::vector<String> tokens2 = splitString(tokens[i], ' ');
+    for (size_t i = 0; i < tokens2.size(); i++) {
+      
+      splitSetup[i] = tokens2[i];
+
+      if(splitSetup[i] == "brightness"){
+        //brightness = splitSetup[i + 1].toInt();
+      }
+      else if(splitSetup[i] == "textsize"){
+        textsize = splitSetup[i + 1].toInt();
+      }
+      else if(splitSetup[i] == "meshAudio"){
+        meshAudio = splitSetup[i + 1];
+      }
+      else if(splitSetup[i] == "defaultSSID"){
+        updateSSID = splitSetup[i + 1];
+      }
+      else if(splitSetup[i] == "defaultPASS"){
+        updatePASS = splitSetup[i + 1];
+      }
+    }
+    
+  }
+
+  //Serial.println(brightness);
+  Serial.println(textsize);
+  Serial.println(meshAudio);
+  Serial.println(updateSSID);
+  Serial.println(updatePASS);
+
+  String timeCommand = "time " + getTime("epoch");
+  meshcore_handle_command(timeCommand.c_str());
 }
 
 String dir(){
@@ -530,18 +735,95 @@ String processCommand(String cmd){
       if(splitCmd[1] == "bright"){
         return ledSetBright(splitCmd[2]);
       }
+      if(splitCmd[1] == "raw"){
+        return ledSetColorRaw(splitCmd[2], splitCmd[3], splitCmd[4]);
+      }
+    }
+  }
+
+  if(splitCmd[0] == "mesh"){
+    if(splitCmd[1] == "readMsg"){
+      cmd.trim();
+      int firstSpace = cmd.indexOf(' ');
+      int nameStart = firstSpace;
+      while (nameStart >= 0 && nameStart < cmd.length() && cmd[nameStart] == ' ') {
+        nameStart++;
+      }
+      int secondSpace = cmd.indexOf(' ', nameStart);
+      if (secondSpace < 0) {
+        return "Invalid name";
+      }
+      nameStart = secondSpace;
+      while (nameStart < cmd.length() && cmd[nameStart] == ' ') {
+        nameStart++;
+      }
+      return meshReadMsg(cmd.substring(nameStart));
+    }
+    if(splitCmd[1] == "readAdv"){
+      return meshReadAdv();
+    }
+    if(splitCmd[1] == "readGrp"){
+      if (tokens.size() < 3) {
+        return "Usage: mesh readGrp <group|all>";
+      }
+      return meshReadGrp(splitCmd[2]);
+    }
+    if(splitCmd[1] == "ping"){
+      cmd.trim();
+      int firstSpace = cmd.indexOf(' ');
+      int nameStart = firstSpace;
+      while (nameStart >= 0 && nameStart < cmd.length() && cmd[nameStart] == ' ') {
+        nameStart++;
+      }
+      int secondSpace = cmd.indexOf(' ', nameStart);
+      if (secondSpace < 0) {
+        return "Invalid name";
+      }
+      nameStart = secondSpace;
+      while (nameStart < cmd.length() && cmd[nameStart] == ' ') {
+        nameStart++;
+      }
+      meshcore_ping(cmd.substring(nameStart).c_str());
+      return " ";
+    }
+    if(splitCmd[1] == "pingResult"){
+      return getPingResult();
+    }
+    if(splitCmd[1] == "join"){
+      bool ok = meshcore_join_hashtag(splitCmd[2].c_str());
+      return ok ? ("joined " + splitCmd[2]) : "channel table full";
+    }
+    if(splitCmd[1] == "send" && splitCmd[2].startsWith("#")){
+      String text = cmd.substring(cmd.indexOf(splitCmd[2]) + splitCmd[2].length() + 1);
+      bool ok = meshcore_send_channel_msg(splitCmd[2].c_str(), text.c_str());
+      return ok ? "sent" : "not joined to that channel";
+    }
+    else{
+      int firstSpace = cmd.indexOf(' ');
+      String meshCmd = (firstSpace == -1) ? "" : cmd.substring(firstSpace + 1);
+      return meshcore_handle_command(meshCmd.c_str());
     }
   }
 
   return "invalid command";
 }
 
+Preferences prefs;
+
 void setup(){
   Serial.begin(115200);
+
+
+  pinMode(TFT_CS, OUTPUT);      digitalWrite(TFT_CS, HIGH);
+  pinMode(P_LORA_NSS, OUTPUT);  digitalWrite(P_LORA_NSS, HIGH);
+  SPI.begin(18, 8, 17);         // SCLK, MISO, MOSI
+  
   delay(1000);
 
   Wire.begin(20, 21);  
   Wire.setClock(100000);
+
+  prefs.begin("deck", false);
 
   beginEncoder();
   beginRTC();
@@ -549,6 +831,10 @@ void setup(){
   PCF8574begin();
   beginCompass();
   //autoCalibrateCompass(); 
+  meshcore_setup();
+  initGPS();
+
+  processSetup();
   
   gfx->begin(10000000);
   gfx->setTextColor(RGB565_GREEN);
@@ -588,122 +874,199 @@ void setup(){
 
 bool laser = 0;
 bool uv = 0;
-bool led = 0;
+int led = 0;
+
+bool lastSw = 1;   
+bool lastEn = 0;
+
+bool quickAccess = 1;
+bool term = 0;
+
+unsigned long sleepTimeout = 35000;
+unsigned long lastSleep = 0;
 
 void loop(){
  
   updateCompass();
 
-  if(false){
-    digitalWrite(TFT_BL, 0);
-    oled.clearDisplay();
-    quickPage += getEncoder();
-    quickPage = constrain(quickPage, 1, 10);
+  if(quickAccess){
+    int encoder = getEncoder();
+    bool sw = getEncoderSw();
+    bool pressed = (lastSw == 1 && sw == 0);  // falling edge
+    lastSw = sw;
+    if(pressed || lastEn != encoder){lastSleep = millis();}
+    lastEn = encoder;
 
-    if(quickPage == 1){
-      
-      oled.setCursor(10, 10);
-      oled.setTextSize(2);
-      oled.print((String)getTime("hour") + ":" + (String)getTime("minute")  + ":" + (String)getTime("second"));
-      oled.setCursor(10, 31);
-      oled.setTextSize(1);
-      oled.print((String)getTime("day") + "/" + (String)getTime("month")  + "/" + (String)getTime("minute"));
-    }
-    if(quickPage == 2){
-      
-      oled.setCursor(10, 10);
-      oled.setTextSize(1);
-      oled.print("Lat: ");
-      oled.print(readGPS("lat"));
-      oled.setCursor(10, 31);
-      oled.setTextSize(1);
-      oled.print("Lon: ");
-      oled.print(readGPS("lon"));
-      oled.setCursor(10, 41);
-      oled.setTextSize(1);
-      oled.print("Sat: ");
-      oled.print(readGPS("sat"));
-    }
-    if(quickPage == 3){
+    if((millis() - lastSleep) < sleepTimeout){
 
-      float heading = getHeading().toInt();
-      
-      oled.setCursor(0, 0);
-      oled.setTextSize(1);
-      oled.print("Heading: ");
-      oled.print(getHeading());
-      oled.drawCircle(64, 42, 25, WHITE);
+      digitalWrite(TFT_BL, 0);
+      oled.clearDisplay();
+      quickPage += encoder;
+      quickPage = constrain(quickPage, 1, 10);
 
-      drawTextAtAngle("W", 64, 42, 25, heading - 180); // Top
-      drawTextAtAngle("S", 64, 42, 25, heading - 90);   // Right
-      drawTextAtAngle("E", 64, 42, 25, heading);  // Bottom
-      drawTextAtAngle("N", 64, 42, 25, heading + 90); // Left
-
-    }
-    if(quickPage == 4){
-      
-      oled.setCursor(10, 10);
-      oled.setTextSize(1);
-      oled.print("Laser: ");
-      oled.print(laser);
-      oled.print(" >");
-      oled.setCursor(10, 31);
-      oled.setTextSize(1);
-      oled.print("Uv: ");
-      oled.print(uv);
-      oled.setCursor(10, 41);
-      oled.setTextSize(1);
-      oled.print("Led: ");
-      oled.print(led);
-
-      if(getEncoderSw() == 0 || laser != laser){laser = !laser; setLaser((String)laser);}
-    }
-    if(quickPage == 5){
-      
-      oled.setCursor(10, 10);
-      oled.setTextSize(1);
-      oled.print("Laser: ");
-      oled.print(laser);
-      oled.setCursor(10, 31);
-      oled.setTextSize(1);
-      oled.print("Uv: ");
-      oled.print(uv);
-      oled.print(" >");
-      oled.setCursor(10, 41);
-      oled.setTextSize(1);
-      oled.print("Led: ");
-      oled.print(led);
-
-      if(getEncoderSw() == 0 || uv != uv){uv = !uv; setUv((String)uv);}
-    }
-    if(quickPage == 6){
-      
-      oled.setCursor(10, 10);
-      oled.setTextSize(1);
-      oled.print("Laser: ");
-      oled.print(laser);
-      oled.setCursor(10, 31);
-      oled.setTextSize(1);
-      oled.print("Uv: ");
-      oled.print(uv);
-      oled.setCursor(10, 41);
-      oled.setTextSize(1);
-      oled.print("Led: ");
-      oled.print(led);
-      oled.print(" >");
-
-      if(getEncoderSw() == 0 || led != led){
-        led = !led; 
-        ledSetColor("white");
-        if(led){ledSetBright((String)255);}
-        else{ledSetBright((String)0);} 
+      if(quickPage == 1){
+        
+        oled.setCursor(10, 10);
+        oled.setTextSize(2);
+        oled.print((String)getTime("hour") + ":" + (String)getTime("minute")  + ":" + (String)getTime("second"));
+        oled.setCursor(10, 31);
+        oled.setTextSize(1);
+        oled.print((String)getTime("day") + "/" + (String)getTime("month")  + "/" + (String)getTime("year"));
       }
+      if(quickPage == 2){
+        
+        oled.setCursor(10, 10);
+        oled.setTextSize(1);
+        oled.print("Lat: ");
+        oled.print(readGPS("lat"));
+        oled.setCursor(10, 31);
+        oled.setTextSize(1);
+        oled.print("Lon: ");
+        oled.print(readGPS("lon"));
+        oled.setCursor(10, 41);
+        oled.setTextSize(1);
+        oled.print("Sat: ");
+        oled.print(readGPS("sat"));
+      }
+      if(quickPage == 3){
+
+        float heading = getHeading().toInt();
+        
+        oled.setCursor(0, 0);
+        oled.setTextSize(1);
+        oled.print("Heading: ");
+        oled.print(getHeading());
+        oled.drawCircle(64, 42, 25, WHITE);
+
+        drawTextAtAngle("W", 64, 42, 25, heading - 180); // Top
+        drawTextAtAngle("S", 64, 42, 25, heading - 90);   // Right
+        drawTextAtAngle("E", 64, 42, 25, heading);  // Bottom
+        drawTextAtAngle("N", 64, 42, 25, heading + 90); // Left
+
+      }
+      if(quickPage == 4){
+        
+        oled.setCursor(10, 10);
+        oled.setTextSize(1);
+        oled.print("Laser: ");
+        oled.print(laser);
+        oled.print(" >");
+        oled.setCursor(10, 31);
+        oled.setTextSize(1);
+        oled.print("Uv: ");
+        oled.print(uv);
+        oled.setCursor(10, 41);
+        oled.setTextSize(1);
+        oled.print("Led: ");
+        oled.print(led);
+
+        if(pressed){laser = !laser; setLaser((String)laser);}
+      }
+      if(quickPage == 5){
+        
+        oled.setCursor(10, 10);
+        oled.setTextSize(1);
+        oled.print("Laser: ");
+        oled.print(laser);
+        oled.setCursor(10, 31);
+        oled.setTextSize(1);
+        oled.print("Uv: ");
+        oled.print(uv);
+        oled.print(" >");
+        oled.setCursor(10, 41);
+        oled.setTextSize(1);
+        oled.print("Led: ");
+        oled.print(led);
+
+        if(pressed){uv = !uv; setUv((String)uv);}
+      }
+      if(quickPage == 6){
+        
+        oled.setCursor(10, 10);
+        oled.setTextSize(1);
+        oled.print("Laser: ");
+        oled.print(laser);
+        oled.setCursor(10, 31);
+        oled.setTextSize(1);
+        oled.print("Uv: ");
+        oled.print(uv);
+        oled.setCursor(10, 41);
+        oled.setTextSize(1);
+        oled.print("Led: ");
+        oled.print(led);
+        oled.print(" >");
+
+        if(pressed){
+          led ++;
+          if(led >= 4){led = 0;}
+
+          if(led == 1){ledSetAnim("static");}
+          if(led == 2){ledSetAnim("blink");}
+          if(led == 3){ledSetAnim("shift");}
+          
+          if(led > 0){ledSetBright((String)255);}
+          else{ledSetBright((String)0);} 
+        }
+      }
+      if(quickPage == 7){
+        
+        oled.setCursor(10, 10);
+        oled.setTextSize(1);
+        oled.print("Send flood");
+        oled.print(" >");
+        oled.setCursor(10, 31);
+        oled.setTextSize(1);
+        oled.print("Send adv");
+        oled.setCursor(10, 41);
+        oled.setTextSize(1);
+        oled.print("New messages: ");
+        oled.print(newmsg);
+        oled.setCursor(10, 51);
+        oled.setTextSize(1);
+        oled.print("New adverts: ");
+        oled.print(newadv);
+        
+
+        if(pressed){
+          processCommand("mesh advert flood");
+        }
+      }
+      if(quickPage == 8){
+        
+        oled.setCursor(10, 10);
+        oled.setTextSize(1);
+        oled.print("Send flood");
+        oled.setCursor(10, 31);
+        oled.setTextSize(1);
+        oled.print("Send adv");
+        oled.setCursor(10, 41);
+        oled.print(" >");
+        oled.print("New messages: ");
+        oled.print(newmsg);
+        oled.setCursor(10, 51);
+        oled.setTextSize(1);
+        oled.print("New adverts: ");
+        oled.print(newadv);
+        
+
+        if(pressed){
+          
+          processCommand("mesh advert");
+        }
+      }
+
+      oled.display();
     }
-    oled.display();
+    else{oled.clearDisplay(); oled.display();}
+
+    if(updateKeyboard() == 1){term = 1; quickAccess = 0; oled.clearDisplay(); oled.display(); lastSleep = millis();}
   }
 
-  if(true){  
-    digitalWrite(TFT_BL, 1);
+  if(term){  
+    if(getEncoderSw() == 0){term = 0; quickAccess = 1; lastSleep = millis(); while(getEncoderSw() == 0){}}
+
+    if((millis() - lastSleep) < sleepTimeout){digitalWrite(TFT_BL, 1);}
+    else{digitalWrite(TFT_BL, 0);}
 
     if(updateKeyboard() == 1){input = readKeyboard(); newInput = 1;}
       
@@ -753,6 +1116,11 @@ void loop(){
 
     
   }
+
+  meshcore_loop();
+  updateAudio();
+  ledAnimUpdate();
+  updateGPS();
 
   delay(1);
 }

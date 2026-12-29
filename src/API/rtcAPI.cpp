@@ -26,18 +26,6 @@ String getTime(String type){
     DateTime now = rtc.now();
 
     if(type != "epoch"){
-        Serial.print(now.year(), DEC);
-        Serial.print('/');
-        Serial.print(now.month(), DEC);
-        Serial.print('/');
-        Serial.print(now.day(), DEC);
-        Serial.print(" ");
-        Serial.print(now.hour(), DEC);
-        Serial.print(':');
-        Serial.print(now.minute(), DEC);
-        Serial.print(':');
-        Serial.print(now.second(), DEC);
-        Serial.println();
         if(type == "year"){return (String)now.year();}
         else if(type == "month"){return (String)now.month();}
         else if(type == "day"){return (String)now.day();}

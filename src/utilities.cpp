@@ -67,7 +67,7 @@ String writeFile(const char* fileName, const String& text){
 String startAudio(String frequency, String duration){
 
   if(frequency.toInt() == 0){
-    noTone(21);
+    noTone(6);
     audioPlaying = false;
     playAudio = 0;
     return "";
@@ -87,7 +87,7 @@ void updateAudio(){
   if(sTime < dur){
     if(freq > 0){
       if(playAudio == 1){
-        tone(21, freq);
+        tone(6, freq);
         audioPlaying = true;
         playAudio = 0;
       }
@@ -95,7 +95,7 @@ void updateAudio(){
     sTime ++;
   }
   else if(audioPlaying){
-    noTone(21);
+    noTone(6);
     audioPlaying = false;
   }
 }

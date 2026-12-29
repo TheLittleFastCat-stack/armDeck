@@ -1,12 +1,14 @@
 #include <Arduino.h>
 #include <FastLED.h>
-#include "utils.h"
+#include "utilities.h"
+#include <Preferences.h>
 
 #include "API/lightAPI.h"
 
+Preferences prefs;
 
-#define NUM_LEDS 10
-#define DATA_PIN 16
+#define NUM_LEDS 8
+#define DATA_PIN 5
 #define LED_TYPE WS2812B
 
 CRGB leds[NUM_LEDS];
@@ -22,6 +24,10 @@ void lightBegin(){
 
     pinMode(laser, OUTPUT);
     pinMode(uv, OUTPUT);
+
+    if(prefs.getString("color") == ""){prefs.putString("color", "white");}
+    color = prefs.getString("color");
+    ledSetColor(color);
 }
 
 String setLaser(String state){
@@ -36,11 +42,12 @@ String setUv(String state){
     return "";
 }
 
-int rgb[] = {0, 0, 0};
+int rgb[] = {255, 255, 255};
 
+String color = "";
 
-
-String ledSetColor(String color){
+String ledSetColor(String c){
+    color = c;
 
     if(color == "white"){rgb[0] = 255 ; rgb[1] = 255 ; rgb[2] = 255 ;}
     if(color == "red"){rgb[0] = 255 ; rgb[1] = 0 ; rgb[2] = 0 ;}
@@ -49,7 +56,7 @@ String ledSetColor(String color){
     if(color == "pink"){rgb[0] = 255 ; rgb[1] = 190 ; rgb[2] = 200 ;}
     if(color == "orange"){rgb[0] = 255 ; rgb[1] = 165 ; rgb[2] = 0 ;}
 
-    for (int i = 0; i < 13; ++i) {
+    for (int i = 0; i < NUM_LEDS; ++i) {
         leds[i] = CRGB(rgb[0], rgb[1], rgb[2]);
     }
     FastLED.show();
@@ -57,18 +64,44 @@ String ledSetColor(String color){
     return "";
 }
 
+String ledSetColorRaw(String r, String g, String b){
+
+    for (int i = 0; i < NUM_LEDS; ++i) {
+        leds[i] = CRGB(r.toInt(), g.toInt(), b.toInt());
+    }
+    FastLED.show();
+
+    return "";
+}
+
+int brightness = 0;
+
 String ledSetBright(String b){
+
+    brightness = b.toInt();
     
     FastLED.setBrightness(b.toInt());
 
     return "";
 }
 
-String ledSetAnim(){
+String animation = "";
+
+String ledSetAnim(String anim){
+    animation = anim;
+
     return "";
 }
 
+bool blink = 0;
+
 String ledAnimUpdate(){
+    if(animation != "static"){
+        if(animation == "blink"){blink = !blink; FastLED.setBrightness(map(blink, 0, 1, 0, brightness)); ledSetColor(color);}
+        if(animation == "shift"){blink = !blink; rgb[0] ++; if(rgb[0] >= 256){rgb[0] = 0;} ledSetColorRaw((String)rgb[0], (String)rgb[1], (String)rgb[2]);}
+    }
+    else{ledSetColor(color); ledSetBright((String)brightness);}
+
     return "";
 }
 

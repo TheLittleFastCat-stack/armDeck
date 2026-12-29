@@ -1,6 +1,6 @@
 #include "Arduino.h"
 #include <ESP32Encoder.h>
-#include "utils.h"
+#include "utilities.h"
 #include "Wire.h"
 
 ESP32Encoder encoder;
@@ -49,26 +49,17 @@ bool ctrlPressed = 0;
 int updateKeyboard(){
     int l = 0;
 
-    pinMode(row1, INPUT_PULLDOWN);
-    pinMode(row2, INPUT_PULLDOWN);
-    pinMode(row3, INPUT_PULLDOWN);
-    PCF8574write(row4, 1);
-    PCF8574write(row5, 1);
 
     for(int i = 0; i < 13; i++){
         pinMode(collumPins[i], OUTPUT);
         digitalWrite(collumPins[i], 1);
         delayMicroseconds(5);
 
-        if(digitalRead(row1) == 1){cords[l] = String(i) + " 5"; l++;}
-        if(digitalRead(row2) == 1){cords[l] = String(i) + " 4"; l++;}
-        if(digitalRead(row3) == 1){cords[l] = String(i) + " 3"; l++;}
-
-        Wire.requestFrom(0x27, 1);        // your address
-        uint8_t b = Wire.read();
-
-        if((b >> 6) & 1){cords[l] = String(i) + " 2"; l++;}
-        if((b >> 7) & 1){cords[l] = String(i) + " 1"; l++;}
+        if(PCF8574read(1) == 1){cords[l] = String(i) + " 5"; l++;}
+        if(PCF8574read(2) == 1){cords[l] = String(i) + " 4"; l++;}
+        if(PCF8574read(4) == 1){cords[l] = String(i) + " 3"; l++;}
+        if(PCF8574read(6) == 1){cords[l] = String(i) + " 2"; l++;}
+        if(PCF8574read(7) == 1){cords[l] = String(i) + " 1"; l++;}
 
         digitalWrite(collumPins[i], 0);
     }
@@ -202,9 +193,7 @@ int getEncoder(){
 
 int getEncoderSw(){
     state = 0;
-    
-    pinMode(14, INPUT_PULLUP);
-    state = digitalRead(14);
+    state = PCF8574read(0);
     
     return state;
 }

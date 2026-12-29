@@ -6,9 +6,11 @@
 void lightBegin();
 String setLaser(String state);
 String setUv(String state);
-String ledSetColor(String color);
+String ledSetColor(String c);
+String ledSetColorRaw(String r, String g, String b);
 String ledSetBright(String bright);
-String ledSetAnim();
+String ledSetAnim(String anim);
 String ledAnimUpdate();
+
 
 #endif
