@@ -253,7 +253,6 @@ String autoCalibrateCompass() {
 // ---------- Persistence ----------
 
 String saveCompassCalibration() {
-  prefs.begin("compass", false);
   prefs.putFloat("ox", offset.x);
   prefs.putFloat("oy", offset.y);
   prefs.putFloat("oz", offset.z);

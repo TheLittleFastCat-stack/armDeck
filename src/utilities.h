@@ -14,5 +14,6 @@ void PCF8591write(int val);
 String startAudio(String frequency, String duration);
 void updateAudio();
 int PCF8574read(int pin);
+String readPath(String selectedFile);
 
 #endif

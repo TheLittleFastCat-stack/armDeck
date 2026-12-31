@@ -64,6 +64,24 @@ String writeFile(const char* fileName, const String& text){
 }
 
 
+String readPath(String selectedFile){
+  while (selectedFile.startsWith("/")) {
+    selectedFile.remove(0, 1);
+  }
+  File dataFile = LittleFS.open("/" + selectedFile);
+  if (dataFile) {
+    Serial.println("Reading file:");
+    String content = "";
+    while (dataFile.available()) {
+      content += (char)dataFile.read();
+    }
+    dataFile.close();
+    return content;
+  }
+  return "File reading error";
+}
+
+
 String startAudio(String frequency, String duration){
 
   if(frequency.toInt() == 0){

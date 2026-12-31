@@ -2,10 +2,17 @@
 
 #include <TinyGPSPlus.h>
 #include <time.h>
+#include <Preferences.h>
+#include "utilities.h"
+
 
 TinyGPSPlus gps;
 HardwareSerial ss(1);
 
+float targetLat = 0;
+float targetLon = 0;
+
+Preferences prefs;
 
 int initGPS(){
   ss.setRxBufferSize(1024); // must be set before begin()
@@ -13,6 +20,9 @@ int initGPS(){
 
   delay(1000);
   if(ss.available() == 0){return 0;}
+
+  targetLat = prefs.getFloat("targetLat");
+  targetLon = prefs.getFloat("targetLon");
 
   return 1;
 }
@@ -60,4 +70,40 @@ uint32_t gps_to_epoch(){
   t.tm_sec  = gps.time.second();
 
   return (uint32_t)mktime(&t);
+}
+
+String setTarget(String lat, String lon){
+  if(lon == ""){
+    std::vector<String> tokens = splitString(readPath("/data/savedLocations.txt"), '\n');
+    for (size_t i = 0; i + 1 < tokens.size(); i += 3) {
+      tokens[i + 1].trim();
+      if(tokens[i + 1] == lat){
+        tokens[i + 2] = lat.toFloat();
+        tokens[i + 3] = lon.toFloat();
+
+        prefs.putFloat("targetLat", targetLat);
+        prefs.putFloat("targetLon", targetLon);
+
+        return "loaded saved location";
+      }
+    }
+  }
+  else{
+    targetLat = lat.toFloat();
+    targetLon = lon.toFloat();
+
+    prefs.putFloat("targetLat", targetLat);
+    prefs.putFloat("targetLon", targetLon);
+  }
+
+  return;
+}
+
+String getDirection(){
+  return (String)gps.courseTo(gps.location.lat(), gps.location.lng(), targetLat, targetLon);
+}
+
+String saveLocation(String name, String lat, String lon){
+  if(lat || lon == ""){writeFile("/data/savedLocations.txt", name + "\n" + String(gps.location.lat(), 6) + "\n" + String(gps.location.lng(), 6)); return "saved current location as " + name;}
+  else{writeFile("/data/savedLocations.txt", name + "\n" + lat + "\n" + lon); return "saved location as " + name;}
 }

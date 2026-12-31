@@ -10,7 +10,6 @@
 
 
 String processCommand(String cmd);
-String readPath(String selectedFile);
 
 #define TFT_MISO 8   
 #define TFT_MOSI 17
@@ -167,7 +166,6 @@ int newmsg = 0;
 int newadv = 0;
 
 void on_mesh_message(const char* sender_name, const char* text, uint32_t timestamp) {
-
   Serial.println("New message: ");
   Serial.println(sender_name);
   Serial.println(text);
@@ -408,23 +406,6 @@ String rmdir(String selectedDirectory){
 
 String read(String selectedFile){
   File dataFile = LittleFS.open(directory + "/" + selectedFile);
-  if (dataFile) {
-    Serial.println("Reading file:");
-    String content = "";
-    while (dataFile.available()) {
-      content += (char)dataFile.read();
-    }
-    dataFile.close();
-    return content;
-  }
-  return "File reading error";
-}
-
-String readPath(String selectedFile){
-  while (selectedFile.startsWith("/")) {
-    selectedFile.remove(0, 1);
-  }
-  File dataFile = LittleFS.open("/" + selectedFile);
   if (dataFile) {
     Serial.println("Reading file:");
     String content = "";
@@ -702,6 +683,15 @@ String processCommand(String cmd){
       if(splitCmd[1] == "stats"){
         return statsGPS(splitCmd[2]);
       }
+      if(splitCmd[1] == "navSet"){
+        return setTarget(splitCmd[2], splitCmd[3]);
+      }
+      if(splitCmd[1] == "nav"){
+        return getDirection();
+      }
+      if(splitCmd[1] == "save"){
+        return saveLocation(splitCmd[2], splitCmd[3], splitCmd[4]);
+      }
     }
 
     if(splitCmd[0] == "battery"){
@@ -942,6 +932,7 @@ void loop(){
         drawTextAtAngle("S", 64, 42, 25, heading - 90);   // Right
         drawTextAtAngle("E", 64, 42, 25, heading);  // Bottom
         drawTextAtAngle("N", 64, 42, 25, heading + 90); // Left
+        drawTextAtAngle("°\n|", 64, 42, 25, getDirection().toFloat() - heading);
 
       }
       if(quickPage == 4){
@@ -1002,7 +993,7 @@ void loop(){
 
           if(led == 1){ledSetAnim("static");}
           if(led == 2){ledSetAnim("blink");}
-          if(led == 3){ledSetAnim("shift");}
+          if(led == 3){ledSetAnim("rainbow");}
           
           if(led > 0){ledSetBright((String)255);}
           else{ledSetBright((String)0);} 
@@ -1039,8 +1030,8 @@ void loop(){
         oled.setCursor(10, 31);
         oled.setTextSize(1);
         oled.print("Send adv");
-        oled.setCursor(10, 41);
         oled.print(" >");
+        oled.setCursor(10, 41);
         oled.print("New messages: ");
         oled.print(newmsg);
         oled.setCursor(10, 51);

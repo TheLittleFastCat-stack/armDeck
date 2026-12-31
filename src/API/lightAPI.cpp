@@ -94,11 +94,20 @@ String ledSetAnim(String anim){
 }
 
 bool blink = 0;
+int hue = 0;
 
 String ledAnimUpdate(){
     if(animation != "static"){
         if(animation == "blink"){blink = !blink; FastLED.setBrightness(map(blink, 0, 1, 0, brightness)); ledSetColor(color);}
-        if(animation == "shift"){blink = !blink; rgb[0] ++; if(rgb[0] >= 256){rgb[0] = 0;} ledSetColorRaw((String)rgb[0], (String)rgb[1], (String)rgb[2]);}
+        if(animation == "rainbow"){
+            for (int i = 0; i < NUM_LEDS; ++i) {
+                leds[i] = CHSV(hue, 255, 255);
+            }
+            FastLED.show();
+
+            hue ++;
+            if(hue > 255){hue = 0;}
+        }
     }
     else{ledSetColor(color); ledSetBright((String)brightness);}
 
